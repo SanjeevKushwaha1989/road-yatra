@@ -5,12 +5,13 @@ export const metadata = { title: "Terms & cancellation" };
 /** Booking terms. The cancellation table comes from Admin → Settings, so it always matches what the app charges. */
 export default async function TermsPage() {
   const brand = process.env.NEXT_PUBLIC_BRAND_NAME || "Jai Shree Shyam Tour & Travels";
-  const { cancellationSlabs } = await getSettings();
+  const { cancellationSlabs, allowCash, advancePercent } = await getSettings();
 
   const terms = [
     "Shared-taxi seats are sold per seat on scheduled trips. Reach your pickup point at least 10 minutes before departure and show your QR ticket or boarding OTP to the driver.",
     "If you do not board by the time the trip leaves, the booking is marked as a no-show and is not refunded.",
-    "Cash bookings are paid to the driver when you board (shared seat) or as agreed for a full cab. A GST invoice is issued once payment is received.",
+    `Online bookings are paid by UPI${advancePercent > 0 ? `: the full fare, or ${advancePercent}% to book and the balance online before the trip starts` : ""}. A booking is confirmed once we verify the payment. A GST invoice is issued once the fare is fully paid.`,
+    ...(allowCash ? ["Cash bookings are paid to the driver when you board (shared seat) or as agreed for a full cab."] : []),
     "Full-cab fares include the kilometres shown when you book; extra kilometres, tolls, parking and state taxes are charged as shown or as actually paid.",
     "Departure times can change because of weather, roads or safety. If we cancel a trip, you get a full refund.",
     "Please treat drivers and fellow passengers with respect. Drivers can refuse travel to anyone who is drunk, abusive or carrying unsafe items.",

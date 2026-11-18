@@ -4,7 +4,8 @@ import QRCode from "qrcode";
 import { CircleCheck, CircleX, Clock, CreditCard, FileText, Hourglass, MapPinned, Ticket } from "lucide-react";
 import { loadBookingForPage } from "@/lib/booking-access";
 import ShareLocation from "@/components/ShareLocation";
-import { bookingLinks, expireStaleHolds, serializeBooking } from "@/lib/booking";
+import { balanceDue, bookingLinks, expireStaleHolds, payLink, serializeBooking } from "@/lib/booking";
+import { paymentGateway } from "@/lib/payment-mode";
 import { getSettings } from "@/lib/settings";
 import { fmtDate, fmtTime, inr, RENTAL_TYPES } from "@/lib/format";
 import BookingSummary, { bookingTitle, STATUS_STYLE } from "@/components/BookingSummary";
@@ -22,9 +23,12 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const b = serializeBooking(access.booking, settings.cancellationSlabs);
   const links = await bookingLinks(access.booking, b);
   const qrSvg = b.qrData ? await QRCode.toString(b.qrData, { type: "svg", margin: 1, width: 180 }) : null;
-  // UPI payment link (amount and booking code filled in), also drawn as a QR to scan from any UPI app.
+  // The balance after an advance is paid online too (UPI checked by the office), from the pay page.
+  const balance = paymentGateway() === "UPI" && !b.upiReview ? balanceDue(access.booking) : 0;
+  const balanceUrl = balance > 0 ? (await payLink(b.id)).payUrl : null;
+  // Office (cash) bookings: UPI payment link (amount and booking code filled in), also drawn as a QR to scan from any UPI app.
   const upiLink =
-    b.cashDue > 0 && b.status === "CONFIRMED" && settings.upiId
+    !balanceUrl && !b.upiReview && b.cashDue > 0 && b.status === "CONFIRMED" && settings.upiId
       ? `upi://pay?${new URLSearchParams({ pa: settings.upiId, pn: settings.upiName, am: b.cashDue.toFixed(2), cu: "INR", tn: `Booking ${b.code}` })}`
       : null;
   const upiQrSvg = upiLink ? await QRCode.toString(upiLink, { type: "svg", margin: 1, width: 180 }) : null;
@@ -52,8 +56,12 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         <div className="flex items-start gap-4 rounded-2xl bg-amber-50 p-5 text-amber-900 ring-1 ring-amber-200">
           <Hourglass className="h-7 w-7 shrink-0 text-amber-600" aria-hidden />
           <div>
-            <p className="font-bold">Payment pending</p>
-            <p className="text-sm">Complete the payment to confirm this booking. Unpaid bookings are released automatically.</p>
+            <p className="font-bold">{b.upiReview ? "Checking your payment" : "Payment pending"}</p>
+            <p className="text-sm">
+              {b.upiReview
+                ? `We are checking your UPI payment of ${inr(b.upiReview.amount)} (UTR ${b.upiReview.utr}). Your booking is confirmed as soon as the office finds it.`
+                : "Complete the payment to confirm this booking. Unpaid bookings are released automatically."}
+            </p>
           </div>
         </div>
       )}
@@ -162,6 +170,22 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         </div>
         <BookingSummary b={b} />
         {access.isOwner && b.canShareLocation && <ShareLocation bookingId={b.id} initiallySharing={!!b.sharedLocation} />}
+        {balanceUrl && (
+          <div className="mt-3 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-amber-900">Balance {inr(balance)} to pay</p>
+              <p className="mt-0.5 text-xs text-amber-800">You paid an advance. Please pay the rest online by UPI before your trip.</p>
+            </div>
+            <a href={balanceUrl} className="btn-accent shrink-0">
+              <CreditCard className="h-4 w-4" aria-hidden /> Pay {inr(balance)} now
+            </a>
+          </div>
+        )}
+        {b.status === "CONFIRMED" && b.upiReview && (
+          <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            We are checking your UPI payment of {inr(b.upiReview.amount)} (UTR <span className="font-mono">{b.upiReview.utr}</span>). It shows here as paid once the office finds it.
+          </p>
+        )}
         {upiLink && (
           <div className="mt-3 flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 p-3 text-sm sm:flex-row sm:items-center">
             {upiQrSvg && (

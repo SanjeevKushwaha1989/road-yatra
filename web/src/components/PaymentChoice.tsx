@@ -4,18 +4,24 @@ import { Banknote, CreditCard } from "lucide-react";
 
 export type Payment = "ONLINE" | "CASH";
 
-/** "Pay online" / "Pay cash to driver" choice. Shows only the methods that are switched on. */
-export default function PaymentChoice({ value, onChange, allowCash, allowOnline = true }: { value: Payment; onChange: (p: Payment) => void; allowCash: boolean; allowOnline?: boolean }) {
-  if (!allowCash && allowOnline) return null;
-  if (allowCash && !allowOnline)
+/**
+ * "Pay online" / "Pay cash to driver" choice. With cash switched off it only explains the online payment: full fare
+ * or the advance, chosen on the pay page.
+ */
+export default function PaymentChoice({ value, onChange, allowCash, advancePercent }: { value: Payment; onChange: (p: Payment) => void; allowCash: boolean; advancePercent: number }) {
+  if (!allowCash)
     return (
       <div className="flex items-center gap-3 rounded-xl border-2 border-brand bg-brand-light/60 p-3.5 text-sm">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand text-white">
-          <Banknote className="h-5 w-5" aria-hidden />
+          <CreditCard className="h-5 w-5" aria-hidden />
         </span>
         <span>
-          <span className="block font-semibold text-ink">Pay at boarding — cash or UPI</span>
-          <span className="text-xs text-slate-500">Your booking is confirmed now. Pay by UPI right away (your ticket shows a QR code), or in cash or UPI when you board.</span>
+          <span className="block font-semibold text-ink">Pay online by UPI</span>
+          <span className="text-xs text-slate-500">
+            {advancePercent > 0
+              ? `Pay the full fare, or ${advancePercent}% now and the rest online before your trip. You choose on the next step.`
+              : "Pay the full fare on the next step."}
+          </span>
         </span>
       </div>
     );

@@ -23,6 +23,7 @@ import {
   type LucideIcon,
   Map as MapIcon,
   Star,
+  IndianRupee,
 } from "lucide-react";
 import { LogoMark, splitBrand } from "@/components/Logo";
 
@@ -40,6 +41,7 @@ const GROUPS: [string, Item[]][] = [
     "Bookings",
     [
       ["/admin/bookings", Ticket, "All bookings"],
+      ["/admin/payments", IndianRupee, "UPI payments"],
       ["/admin/bookings/new", PhoneCall, "New phone booking"],
     ],
   ],

@@ -3,17 +3,18 @@ import type { Booking } from "@prisma/client";
 import { db } from "./db";
 import { HttpError } from "./http";
 import { expireStaleHolds, onBookingConfirmed } from "./booking";
-import { onlinePaymentsAvailable } from "./payment-mode";
+import { paymentGateway } from "./payment-mode";
 import { getSettings } from "./settings";
 
 const keyId = () => process.env.RAZORPAY_KEY_ID || "";
 const keySecret = () => process.env.RAZORPAY_KEY_SECRET || "";
 
-/** Demo mode: no Razorpay keys configured, so payments are simulated. */
-export const isDemoPayments = () => !keyId() || !keySecret();
+/** Demo mode: payments are simulated (local development only, see paymentGateway). */
+export const isDemoPayments = () => paymentGateway() === "DEMO";
 
+/** Razorpay / demo checkout only. With the UPI gateway the customer reports a UTR instead (lib/upi.ts). */
 async function payableBooking(bookingId: string) {
-  if (!onlinePaymentsAvailable()) throw new HttpError(503, "Online payment is not available yet. Please book with cash to driver, or call us.");
+  if (paymentGateway() === "UPI") throw new HttpError(400, "Please pay by UPI on the payment page and enter the UTR number.");
   await expireStaleHolds();
   const booking = await db.booking.findUnique({ where: { id: bookingId } });
   if (!booking) throw new HttpError(404, "Booking not found.");
@@ -22,15 +23,24 @@ async function payableBooking(bookingId: string) {
   return booking;
 }
 
-/** What is paid online now: the whole fare, or for an ADVANCE booking the advance per seat (rest is cash to the driver). */
-export async function amountToCharge(b: Pick<Booking, "paymentMode" | "passengers" | "totalAmount">) {
+/** The advance for a booking total: settings.advancePercent of it, rounded to the rupee. */
+export const advanceAmount = (totalAmount: number, percent: number) => Math.min(totalAmount, Math.max(1, Math.round((totalAmount * percent) / 100)));
+
+/** What is paid online now: the whole fare, or for an ADVANCE booking the advance (the rest is paid later). */
+export async function amountToCharge(b: Pick<Booking, "paymentMode" | "totalAmount">) {
   if (b.paymentMode !== "ADVANCE") return b.totalAmount;
-  const perSeat = (await getSettings()).advancePerSeat;
-  return Math.min(b.totalAmount, Math.max(1, Math.round(perSeat * b.passengers)));
+  return advanceAmount(b.totalAmount, (await getSettings()).advancePercent);
 }
 
-export async function startPayment(bookingId: string) {
-  const booking = await payableBooking(bookingId);
+/** FULL pays the whole fare now; ADVANCE pays settings.advancePercent now and the rest later. */
+export type PayPlan = "FULL" | "ADVANCE";
+
+export async function startPayment(bookingId: string, plan?: PayPlan) {
+  let booking = await payableBooking(bookingId);
+  if (plan) {
+    if (plan === "ADVANCE" && !((await getSettings()).advancePercent > 0)) throw new HttpError(400, "Advance payment is not offered right now.");
+    booking = await db.booking.update({ where: { id: booking.id }, data: { paymentMode: plan === "ADVANCE" ? "ADVANCE" : null } });
+  }
   const amount = await amountToCharge(booking);
   // Remember what this order charges: it is what gets recorded as paid, even if the advance setting changes meanwhile.
   // (amountPaid only counts once the booking is CONFIRMED; a PENDING booking owes nothing yet.)

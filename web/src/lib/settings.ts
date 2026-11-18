@@ -10,7 +10,8 @@ export type Settings = {
   travelPolicy: string; // luggage / child / pet rules, shown before booking and on the ticket (one rule per line)
   returnDiscountPercent: number; // off the fare of the return leg when the customer already booked the onward trip
   freeChangeHours: number; // a customer may change date or pickup once, up to this many hours before departure (0 = off)
-  advancePerSeat: number; // with Razorpay: pay this much online to hold a seat, rest in cash (0 = off)
+  advancePerSeat: number; // old Razorpay advance per seat; no longer offered (kept so saved settings still load)
+  advancePercent: number; // customers may pay this share of the fare online to book and the rest online later (0 = full payment only)
   upiId: string; // office UPI ID (VPA) customers can pay by UPI at boarding, e.g. jaishreeshyam@sbi
   upiName: string; // payee name shown in the UPI app
 };
@@ -40,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   returnDiscountPercent: 5,
   freeChangeHours: 2,
   advancePerSeat: 0,
+  advancePercent: 25,
   upiId: "8192001511@ybl", // office UPI (PhonePe); used while no other ID is saved in Admin → Settings
   upiName: process.env.NEXT_PUBLIC_BRAND_NAME || "Jai Shree Shyam Tour & Travels",
 };
@@ -58,6 +60,7 @@ async function loadSettings(): Promise<Settings> {
     returnDiscountPercent: stored.returnDiscountPercent ?? DEFAULT_SETTINGS.returnDiscountPercent,
     freeChangeHours: stored.freeChangeHours ?? DEFAULT_SETTINGS.freeChangeHours,
     advancePerSeat: stored.advancePerSeat ?? DEFAULT_SETTINGS.advancePerSeat,
+    advancePercent: stored.advancePercent ?? DEFAULT_SETTINGS.advancePercent,
     upiId: stored.upiId || DEFAULT_SETTINGS.upiId,
     upiName: stored.upiName || DEFAULT_SETTINGS.upiName,
   };

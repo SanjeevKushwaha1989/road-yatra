@@ -25,8 +25,9 @@ export function bookingTitle(b: B) {
 }
 
 export function paymentText(b: B) {
+  if (b.upiReview) return `UPI payment of ${inr(b.upiReview.amount)} being checked (UTR ${b.upiReview.utr})`;
   if (b.paymentMode === "CASH" && b.paymentStatus === "UNPAID") return `Pay ${inr(b.totalAmount)} in cash to the driver`;
-  if (b.paymentStatus === "PARTIAL") return `Advance ${inr(b.amountPaid)} paid · pay ${inr(b.cashDue)} in cash to the driver`;
+  if (b.paymentStatus === "PARTIAL") return `Advance ${inr(b.amountPaid)} paid · ${inr(b.cashDue)} still to pay`;
   return PAYMENT_LABEL[b.paymentStatus] ?? b.paymentStatus;
 }
 

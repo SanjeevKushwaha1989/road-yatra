@@ -2,11 +2,13 @@
 export const razorpayConfigured = () => !!process.env.RAZORPAY_KEY_ID && !!process.env.RAZORPAY_KEY_SECRET;
 
 /**
- * Without Razorpay keys, online payment is simulated ("demo"). That must never happen on the live site,
- * because a customer could get a booking marked paid without paying. Demo payments therefore only work
- * when ALLOW_DEMO_PAYMENTS=true (set it in local development only).
+ * How online payments are taken:
+ * - RAZORPAY: the gateway confirms the payment itself.
+ * - DEMO: simulated, no money moves. Only with ALLOW_DEMO_PAYMENTS=true (local development), because on the live
+ *   site a customer would get a booking marked paid without paying.
+ * - UPI: the customer pays the office UPI ID and reports the UTR; the office verifies it (see lib/upi.ts).
  */
-export const demoPaymentsAllowed = () => !razorpayConfigured() && process.env.ALLOW_DEMO_PAYMENTS === "true";
+export type PaymentGateway = "RAZORPAY" | "DEMO" | "UPI";
 
-/** Customers can choose "Pay online". */
-export const onlinePaymentsAvailable = () => razorpayConfigured() || demoPaymentsAllowed();
+export const paymentGateway = (): PaymentGateway =>
+  razorpayConfigured() ? "RAZORPAY" : process.env.ALLOW_DEMO_PAYMENTS === "true" ? "DEMO" : "UPI";

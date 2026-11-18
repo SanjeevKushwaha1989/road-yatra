@@ -1,6 +1,6 @@
 import { ok } from "@/lib/http";
 import { isDemoPayments } from "@/lib/payment";
-import { onlinePaymentsAvailable } from "@/lib/payment-mode";
+import { paymentGateway } from "@/lib/payment-mode";
 import { GST_RATE, HOLD_MINUTES } from "@/lib/booking";
 import { getSettings } from "@/lib/settings";
 import { otpAvailable } from "@/lib/otp";
@@ -13,7 +13,9 @@ export async function GET() {
     brandName: process.env.NEXT_PUBLIC_BRAND_NAME || "Jai Shree Shyam Tour & Travels",
     supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || "",
     demoPayments: isDemoPayments(),
-    onlinePayments: onlinePaymentsAvailable(),
+    // Always on: Razorpay when set up, otherwise UPI with the UTR checked by the office (chosen on the pay page).
+    onlinePayments: true,
+    paymentGateway: paymentGateway(),
     allowCash: s.allowCash,
     otpLogin: otpAvailable("PHONE"),
     emailOtp: otpAvailable("EMAIL"),
@@ -23,8 +25,10 @@ export async function GET() {
     travelPolicy: s.travelPolicy,
     returnDiscountPercent: s.returnDiscountPercent,
     freeChangeHours: s.freeChangeHours,
-    // Advance only makes sense with real online payments.
-    advancePerSeat: onlinePaymentsAvailable() ? s.advancePerSeat : 0,
+    // 0 for app 1.0.3 and older, which priced the advance per seat: they book the full fare and the customer picks
+    // full payment or the advance on the pay page.
+    advancePerSeat: 0,
+    advancePercent: s.advancePercent,
     whatsapp: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || process.env.NEXT_PUBLIC_SUPPORT_PHONE || "",
     // Pay by UPI at boarding (straight to the office account; the driver marks it received).
     upiId: s.upiId,

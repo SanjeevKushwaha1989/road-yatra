@@ -13,17 +13,17 @@ type Props = {
   vehicle: { id: string; name: string; seats: number };
   user: { name: string; phone: string };
   allowCash: boolean;
-  allowOnline: boolean;
+  advancePercent: number;
   /** Where to open the pickup map: a known point in the pickup city. */
   pickupCenter: LatLng | null;
 };
 
-export default function RentalForm({ request, vehicle, user, allowCash, allowOnline, pickupCenter }: Props) {
+export default function RentalForm({ request, vehicle, user, allowCash, advancePercent, pickupCenter }: Props) {
   const router = useRouter();
   const hasDrop = request.rentalType === "ONE_WAY" || request.rentalType === "ROUND_TRIP";
   const [form, setForm] = useState({ passengerName: user.name, passengerPhone: user.phone, passengers: 1, pickupAddress: "", dropAddress: "" });
   const [pin, setPin] = useState<LatLng | null>(null);
-  const [payment, setPayment] = useState<Payment>(allowOnline ? "ONLINE" : "CASH");
+  const [payment, setPayment] = useState<Payment>("ONLINE");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -84,14 +84,14 @@ export default function RentalForm({ request, vehicle, user, allowCash, allowOnl
         </div>
       )}
       <div className="border-t border-slate-100 pt-5">
-        <PaymentChoice value={payment} onChange={setPayment} allowCash={allowCash} allowOnline={allowOnline} />
+        <PaymentChoice value={payment} onChange={setPayment} allowCash={allowCash} advancePercent={advancePercent} />
       </div>
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <button className="btn-accent btn-lg w-full" disabled={busy}>
         {busy ? "Reserving vehicle…" : payment === "CASH" ? "Confirm booking" : "Proceed to pay"}
       </button>
       <p className="text-center text-xs text-slate-400">
-        {payment === "CASH" ? "Your cab is confirmed now. Pay the driver in cash." : "The vehicle is held for 10 minutes while you pay."}
+        {payment === "CASH" ? "Your cab is confirmed now. Pay the driver in cash." : "The vehicle is held for 15 minutes while you pay."}
       </p>
     </form>
   );

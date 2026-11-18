@@ -14,6 +14,7 @@ import { BLOCK_REASONS } from "@/lib/format";
 import { parseSeatLayout } from "@/lib/seats";
 import { publicFileUrl, saveImage } from "@/lib/uploads";
 import { adminApiUser, ApiDone } from "@/lib/admin-api";
+import { rejectUpiPayment, verifyUpiPayment } from "@/lib/upi";
 
 async function requireAdmin() {
   // Called through /api/admin/actions (mobile app): the route already checked the Bearer token.
@@ -460,6 +461,24 @@ export async function updateBooking(formData: FormData) {
 
 // ---------- Settings ----------
 
+// ---------- UPI payments (customer paid the office UPI ID and reported the UTR) ----------
+
+/** The office found the money in its bank account. */
+export async function verifyUpi(formData: FormData) {
+  const user = await requireAdmin();
+  await attempt("/admin/payments", () => verifyUpiPayment(str(formData, "id"), user.id));
+  revalidatePath("/admin/payments");
+  go("/admin/payments?done=verified");
+}
+
+/** No such payment in the bank account: a held booking is released, a balance must be paid again. */
+export async function rejectUpi(formData: FormData) {
+  const user = await requireAdmin();
+  await attempt("/admin/payments", () => rejectUpiPayment(str(formData, "id"), user.id, str(formData, "reason")));
+  revalidatePath("/admin/payments");
+  go("/admin/payments?done=rejected");
+}
+
 export async function saveSettings(formData: FormData) {
   await requireAdmin();
   await saveSetting("business", {
@@ -484,7 +503,8 @@ export async function saveSettings(formData: FormData) {
   await saveSetting("travelPolicy", String(formData.get("travelPolicy") ?? "").replace(/\r\n/g, "\n").trim());
   await saveSetting("returnDiscountPercent", Math.min(50, Math.max(0, num(formData, "returnDiscountPercent"))));
   await saveSetting("freeChangeHours", Math.min(72, Math.max(0, num(formData, "freeChangeHours"))));
-  await saveSetting("advancePerSeat", Math.max(0, Math.round(num(formData, "advancePerSeat"))));
+  // Older admin screens in the app don't send this field: keep the saved value then.
+  if (formData.has("advancePercent")) await saveSetting("advancePercent", Math.min(90, Math.max(0, Math.round(num(formData, "advancePercent")))));
   const upiId = str(formData, "upiId").replace(/\s+/g, "").toLowerCase();
   if (upiId && !/^[a-z0-9._-]{2,}@[a-z0-9.-]{2,}$/.test(upiId)) fail("/admin/settings", "UPI ID looks wrong. It should be like name@bank.");
   await saveSetting("upiId", upiId);

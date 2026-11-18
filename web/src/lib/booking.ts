@@ -1,18 +1,19 @@
 import crypto from "node:crypto";
-import { Prisma, type Booking, type BookedSeat, type Trip, type Route, type Vehicle, type VehicleLocation, type Stop, type Driver, type User } from "@prisma/client";
+import { Prisma, type Booking, type BookedSeat, type Trip, type Route, type Vehicle, type VehicleLocation, type Stop, type Driver, type User, type UpiPayment } from "@prisma/client";
 import { db } from "./db";
 import { HttpError } from "./http";
 import { signToken } from "./auth";
 import { getSettings, type CancellationSlab } from "./settings";
 import { notify } from "./notify";
 import { fmtDateTime } from "./format";
-import { onlinePaymentsAvailable } from "./payment-mode";
 import { womenSeatInfo } from "./ladies";
 import { assertRunsOnRoute } from "./fleet";
+import { paymentGateway } from "./payment-mode";
 import { fleetPhoto } from "./media";
 
 export const GST_RATE = 0.05; // 5% GST on passenger transport — confirm the right treatment with your CA
-export const HOLD_MINUTES = 10; // unpaid online bookings are released after this
+export const HOLD_MINUTES = 15; // unpaid online bookings are released after this
+const UPI_REVIEW_HOLD_HOURS = 12; // shown as the hold end while the office checks a reported UPI payment (it is not released meanwhile)
 const TRACK_WINDOW_HOURS = 12; // tracking link becomes active this long before departure
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -44,12 +45,14 @@ export async function expireStaleHolds() {
   if (Date.now() - lastHoldSweep < 15_000) return;
   lastHoldSweep = Date.now();
   const cutoff = new Date(Date.now() - HOLD_MINUTES * 60_000);
-  const stale = await db.booking.findMany({ where: { status: "PENDING", createdAt: { lt: cutoff } }, select: { id: true } });
+  // A booking whose UPI payment the office is still checking stays held: the customer has already paid.
+  const held = { status: "PENDING", upiPayments: { none: { status: "SUBMITTED" } } } satisfies Prisma.BookingWhereInput;
+  const stale = await db.booking.findMany({ where: { ...held, createdAt: { lt: cutoff } }, select: { id: true } });
   if (!stale.length) return;
   const ids = stale.map((b) => b.id);
   // Only bookings still PENDING: one that was paid a moment ago must not be expired (nor its seats freed).
   await db.$transaction(async (tx) => {
-    await tx.booking.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "EXPIRED" } });
+    await tx.booking.updateMany({ where: { id: { in: ids }, ...held }, data: { status: "EXPIRED" } });
     await tx.bookedSeat.deleteMany({ where: { bookingId: { in: ids }, booking: { status: "EXPIRED" } } });
   });
 }
@@ -59,19 +62,22 @@ export async function findOrCreateCustomer(phone: string, name: string) {
   return (await db.user.findUnique({ where: { phone } })) ?? db.user.create({ data: { phone, name } });
 }
 
-/** ADVANCE: pay settings.advancePerSeat online now (Razorpay), the rest in cash to the driver. */
+/** ONLINE pays the whole fare online; ADVANCE pays settings.advancePercent online now and the rest later; CASH is paid to the driver. */
 export type PaymentChoice = "ONLINE" | "CASH" | "ADVANCE";
 
-/** Cash the driver still has to collect: everything for UNPAID, the balance after an online advance for PARTIAL. */
+/** What is still owed: everything for UNPAID, the balance after an advance for PARTIAL (paid online, or to the driver). */
 export const cashDue = (b: { status: string; paymentStatus: string; totalAmount: number; amountPaid: number }) =>
   b.status === "CANCELLED" ? 0 : b.paymentStatus === "UNPAID" ? b.totalAmount : b.paymentStatus === "PARTIAL" ? Math.max(0, b.totalAmount - b.amountPaid) : 0;
 type Channel = { source?: "ONLINE" | "OFFLINE"; payment: PaymentChoice; markPaid?: boolean };
 
+/** The balance after an advance, which can be paid online until the trip starts. */
+export function balanceDue(b: Booking & { trip?: { status: string } | null }) {
+  if (b.status !== "CONFIRMED" || b.paymentStatus !== "PARTIAL" || b.boardedAt || b.startedAt || b.trip?.status === "STARTED") return 0;
+  return Math.max(0, b.totalAmount - b.amountPaid);
+}
+
 async function checkCashAllowed(c: Channel) {
-  if ((c.payment === "ONLINE" || c.payment === "ADVANCE") && c.source !== "OFFLINE" && !onlinePaymentsAvailable()) {
-    throw new HttpError(400, "Online payment is not available yet. Please choose Pay cash to driver.");
-  }
-  if (c.payment === "ADVANCE" && !((await getSettings()).advancePerSeat > 0)) throw new HttpError(400, "Advance payment is not offered right now.");
+  if (c.payment === "ADVANCE" && !((await getSettings()).advancePercent > 0)) throw new HttpError(400, "Advance payment is not offered right now.");
   if (c.payment === "CASH" && c.source !== "OFFLINE" && !(await getSettings()).allowCash) {
     throw new HttpError(400, "Cash payment is not available right now. Please pay online.");
   }
@@ -353,7 +359,6 @@ export async function createRentalBooking(
     },
 ) {
   await expireStaleHolds();
-  if (input.payment === "ADVANCE") throw new HttpError(400, "Advance payment is only for shared seats. Please pay online or in cash.");
   await checkOpenCashBookings(input);
   // Keep hires to sensible dates so a booking can't lock a vehicle for months.
   if (input.source !== "OFFLINE") {
@@ -497,10 +502,11 @@ export function bookingStartTime(b: Booking & { trip?: Trip | null }) {
 }
 
 /** What the customer gets back if they cancel now, using the admin's cancellation slabs. */
-export function cancellationQuote(b: Booking & { trip?: Trip | null }, slabs: CancellationSlab[], now = new Date()) {
+export function cancellationQuote(b: Booking & { trip?: Trip | null; upiPayments?: UpiPayment[] }, slabs: CancellationSlab[], now = new Date()) {
   const start = bookingStartTime(b);
+  // Not while the office is checking a UPI payment: the money is not counted yet, so the refund would be wrong.
   const allowed =
-    ["PENDING", "CONFIRMED"].includes(b.status) && !!start && start > now && !b.boardedAt && !b.startedAt && b.trip?.status !== "STARTED";
+    ["PENDING", "CONFIRMED"].includes(b.status) && !!start && start > now && !b.boardedAt && !b.startedAt && b.trip?.status !== "STARTED" && !upiInReview(b);
   const hoursBefore = start ? (start.getTime() - now.getTime()) / 3600_000 : 0;
   const slab = [...slabs].sort((x, y) => y.minHoursBefore - x.minHoursBefore).find((s) => hoursBefore >= s.minHoursBefore);
   const refundPercent = slab?.refundPercent ?? 0;
@@ -519,6 +525,8 @@ export async function cancelBooking(bookingId: string, opts: { by: "CUSTOMER" | 
   const paid = received > 0;
   const refund = paid ? Math.min(received, Math.max(0, round(opts.refundAmount ?? quote.refund))) : 0;
   if (b.status !== "PENDING" && b.status !== "CONFIRMED") throw new HttpError(400, `This booking is already ${b.status.toLowerCase()}.`);
+  if (await db.upiPayment.count({ where: { bookingId, status: "SUBMITTED" } }))
+    throw new HttpError(400, opts.by === "CUSTOMER" ? "We are still checking your UPI payment. Please call us to cancel." : "Verify or reject this booking's UPI payment first.");
   // Claim the cancellation atomically: a double tap (or a stale admin page) must not cancel twice and wipe the refund.
   const claimed = await db.$transaction(async (tx) => {
     const { count } = await tx.booking.updateMany({
@@ -701,7 +709,9 @@ export async function bookingLinks(b: { id: string; code: string; invoiceNo: str
 export async function bookingForApi(b: FullBooking) {
   const settings = await getSettings();
   const s = serializeBooking(b, settings.cancellationSlabs);
-  return { ...s, ...changeWindow(b, settings.freeChangeHours), ...vehicleEta(b), ...(await bookingLinks(b, s)) };
+  // Opens the pay page for the balance after an advance (UPI checked by the office).
+  const balancePayUrl = paymentGateway() === "UPI" && !s.upiReview && balanceDue(b) > 0 ? (await payLink(b.id)).payUrl : null;
+  return { ...s, ...changeWindow(b, settings.freeChangeHours), ...vehicleEta(b), ...(await bookingLinks(b, s)), balancePayUrl };
 }
 
 const LATE_AFTER_MIN = 10;
@@ -802,7 +812,11 @@ type FullBooking = Booking & {
   driver?: DriverWithUser | null;
   pickupStop?: Stop | null;
   dropStop?: Stop | null;
+  upiPayments?: UpiPayment[];
 };
+
+/** The UPI payment the office is still checking for this booking, if any (bookingInclude loads only those). */
+export const upiInReview = (b: { upiPayments?: UpiPayment[] }) => b.upiPayments?.find((p) => p.status === "SUBMITTED") ?? null;
 
 export const bookingInclude = {
   trip: { include: { route: true, vehicle: { include: { location: true } }, driver: { include: { user: true } } } },
@@ -811,6 +825,7 @@ export const bookingInclude = {
   driver: { include: { user: true } },
   pickupStop: true,
   dropStop: true,
+  upiPayments: { where: { status: "SUBMITTED" }, orderBy: { createdAt: "desc" } },
 } as const;
 
 /** Booking as the customer sees it (API and pages). Pass the cancellation slabs to include a refund preview. */
@@ -823,6 +838,7 @@ export function serializeBooking(b: FullBooking, slabs?: CancellationSlab[]) {
     b.kind === "SEAT" ? b.trip?.status ?? "SCHEDULED" : b.completedAt ? "COMPLETED" : b.startedAt ? "STARTED" : "SCHEDULED";
   const trackable = confirmed && !!driver && !!start && start.getTime() - Date.now() < TRACK_WINDOW_HOURS * 3600_000 && tripStatus !== "COMPLETED";
   const quote = slabs ? cancellationQuote(b, slabs) : null;
+  const review = upiInReview(b);
 
   return {
     id: b.id,
@@ -846,8 +862,10 @@ export function serializeBooking(b: FullBooking, slabs?: CancellationSlab[]) {
     dropStop: b.dropStop ? publicStop(b.dropStop) : null,
     discountPercent: b.discountPercent,
     amountPaid: b.amountPaid,
-    // What is still to be paid in cash to the driver (all of it, or the balance after an online advance).
+    // What is still to be paid (all of it, or the balance after an advance). Older apps call it cash for the driver.
     cashDue: cashDue(b),
+    // A UPI payment the customer reported that the office is still checking.
+    upiReview: review ? { kind: review.kind, amount: review.amount, utr: review.utr, submittedAt: review.createdAt } : null,
     changeCount: b.changeCount,
     // Departure time passed and the trip hasn't started.
     runningLate: confirmed && tripStatus === "SCHEDULED" && !!start && Date.now() - start.getTime() > LATE_AFTER_MIN * 60_000,
@@ -894,7 +912,8 @@ export function serializeBooking(b: FullBooking, slabs?: CancellationSlab[]) {
     rating: b.rating,
     // A passenger who travelled can rate the trip once, within two weeks.
     canRate: b.status === "COMPLETED" && !b.noShow && b.rating == null && !!b.completedAt && Date.now() - b.completedAt.getTime() < 14 * 24 * 3600_000,
-    holdExpiresAt: b.status === "PENDING" ? new Date(b.createdAt.getTime() + HOLD_MINUTES * 60_000) : null,
+    holdExpiresAt:
+      b.status !== "PENDING" ? null : review ? new Date(review.createdAt.getTime() + UPI_REVIEW_HOLD_HOURS * 3600_000) : new Date(b.createdAt.getTime() + HOLD_MINUTES * 60_000),
     createdAt: b.createdAt,
   };
 }

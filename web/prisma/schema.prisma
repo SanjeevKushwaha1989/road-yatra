@@ -283,6 +283,7 @@ model Booking {
   pickupStop Stop?        @relation("PickupStop", fields: [pickupStopId], references: [id])
   dropStop   Stop?        @relation("DropStop", fields: [dropStopId], references: [id])
   seats      BookedSeat[]
+  upiPayments UpiPayment[]
 
   @@index([status, createdAt])
   @@index([userId, createdAt]) // "My trips"
@@ -375,6 +376,27 @@ model Notification {
 model Setting {
   key   String @id
   value String
+}
+
+// A UPI payment the customer made to the office UPI ID and reported with its UTR (used while Razorpay is not set up).
+// The office checks its bank app and verifies or rejects it; only then is the money counted on the booking.
+model UpiPayment {
+  id         String    @id @default(cuid())
+  bookingId  String
+  kind       String // FULL | ADVANCE | BALANCE
+  amount     Float // what the customer was asked to pay (set by the server, not the customer)
+  utr        String // 12-digit UPI reference from the payment app
+  status     String    @default("SUBMITTED") // SUBMITTED | VERIFIED | REJECTED
+  note       String? // reason given by the office when rejecting
+  reviewedBy String? // User.id of the office user who verified or rejected it
+  reviewedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt]) // the office queue
+  @@index([bookingId])
+  @@index([utr])
 }
 
 // Sequential counters, e.g. invoice numbers per financial year.

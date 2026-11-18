@@ -25,6 +25,8 @@ const ACTIONS: Record<string, (f: FormData) => Promise<unknown>> = {
   markCashReceived: actions.markCashReceived,
   resolveSos: actions.resolveSos,
   reviewDriverApplication: actions.reviewDriverApplication,
+  verifyUpi: actions.verifyUpi,
+  rejectUpi: actions.rejectUpi,
 };
 
 /** Useful bits of the page the website would have gone to next (e.g. ?created=3&skipped=1, ?q=RYAB12CD). */

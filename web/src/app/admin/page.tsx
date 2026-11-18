@@ -134,10 +134,11 @@ export default async function AdminDashboard() {
     db.driver.findMany({ where: { active: true, status: "APPROVED" }, include: { user: true } }),
   ]);
 
-  const [pendingDrivers, sos, driverCash] = await Promise.all([
+  const [pendingDrivers, sos, driverCash, upiToCheck] = await Promise.all([
     db.driver.count({ where: { status: "PENDING" } }),
     db.sosAlert.findMany({ where: { resolvedAt: null }, include: { driver: { include: { user: true } } }, orderBy: { createdAt: "desc" } }),
     db.booking.aggregate({ where: { cashCollectedBy: { not: null }, cashHandedOverAt: null, cashCollected: { gt: 0 } }, _sum: { cashCollected: true }, _count: true }),
+    db.upiPayment.count({ where: { status: "SUBMITTED" } }),
   ]);
 
   // Documents expiring within 30 days (or already expired)
@@ -221,6 +222,18 @@ export default async function AdminDashboard() {
           </form>
         </div>
       ))}
+
+      {upiToCheck > 0 && (
+        <Link href="/admin/payments" className="flex items-center justify-between gap-3 rounded-2xl bg-amber-500 p-4 text-white shadow-lg shadow-amber-500/20 hover:bg-amber-600">
+          <span>
+            <span className="block font-extrabold">
+              {upiToCheck} UPI payment{upiToCheck > 1 ? "s" : ""} to check
+            </span>
+            <span className="text-sm text-amber-50">Customers are waiting for their ticket. Match the UTR in the bank app and verify.</span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {money.map((s) => (

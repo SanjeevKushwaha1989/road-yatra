@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/client";
 import { inr } from "@/lib/format";
 import { CreditCard, Landmark, Lock, Smartphone, Timer } from "lucide-react";
+import PlanPicker, { type PlanOption } from "./PlanPicker";
 
 type Props = {
   bookingId: string;
   payToken?: string;
-  amount: number;
+  plans: PlanOption[];
   expiresAt: string;
   demo: boolean;
   confirmUrl: string;
@@ -34,7 +35,9 @@ function loadRazorpay() {
   });
 }
 
-export default function PayPanel({ bookingId, payToken, amount, expiresAt, demo, confirmUrl, prefill }: Props) {
+export default function PayPanel({ bookingId, payToken, plans, expiresAt, demo, confirmUrl, prefill }: Props) {
+  const [plan, setPlan] = useState(plans[0].plan);
+  const amount = plans.find((p) => p.plan === plan)!.amount;
   const [left, setLeft] = useState(() => Math.max(0, new Date(expiresAt).getTime() - Date.now()));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +56,7 @@ export default function PayPanel({ bookingId, payToken, amount, expiresAt, demo,
     setBusy(true);
     setError("");
     try {
-      const start = await apiFetch<StartRes>(`/api/bookings/${bookingId}/pay`, { body: { payToken } });
+      const start = await apiFetch<StartRes>(`/api/bookings/${bookingId}/pay`, { body: { payToken, plan } });
       if (start.mode === "DEMO") return await confirm();
 
       await loadRazorpay();
@@ -85,6 +88,7 @@ export default function PayPanel({ bookingId, payToken, amount, expiresAt, demo,
 
   return (
     <div className="space-y-4">
+      <PlanPicker options={plans} value={plan} onChange={setPlan} totalAmount={plans[0].amount} />
       <div>
         <p className="text-sm text-slate-500">Amount to pay</p>
         <p className="text-3xl font-extrabold text-ink">{inr(amount)}</p>

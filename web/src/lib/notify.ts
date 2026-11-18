@@ -29,7 +29,10 @@ export type NotifyEvent =
   | "DUTY_REJECTED" // to the office: a driver turned a duty down
   | "SOS" // to the office and the driver's emergency contact
   | "DRIVER_NEARBY" // to the passenger: the vehicle is a few minutes from their pickup point
-  | "BOOKING_CHANGED"; // to the passenger: date / trip or pickup point changed
+  | "BOOKING_CHANGED" // to the passenger: date / trip or pickup point changed
+  | "PAYMENT_SUBMITTED" // to the office: a customer reported a UPI payment to check
+  | "PAYMENT_RECEIVED" // to the passenger: the office verified their balance payment
+  | "PAYMENT_REJECTED"; // to the passenger: the office could not find their UPI payment
 
 /**
  * Every WhatsApp template the system uses, with its body variables in order. Create each one in
@@ -44,11 +47,14 @@ export const WHATSAPP_TEMPLATES: { event: NotifyEvent; to: string; category: str
   { event: "BOOKING_CHANGED", to: "Customer", category: "Utility", vars: ["booking code", "route", "new date & time", "pickup point"] },
   { event: "BOOKING_CANCELLED", to: "Customer", category: "Utility", vars: ["booking code", "refund amount"] },
   { event: "REFUND_DONE", to: "Customer", category: "Utility", vars: ["booking code", "refund amount"] },
+  { event: "PAYMENT_RECEIVED", to: "Customer", category: "Utility", vars: ["booking code", "amount"] },
+  { event: "PAYMENT_REJECTED", to: "Customer", category: "Utility", vars: ["booking code", "UTR", "reason"] },
   { event: "DUTY_ASSIGNED", to: "Driver", category: "Utility", vars: ["route", "date & time", "vehicle number"] },
   { event: "DRIVER_APPROVED", to: "Driver", category: "Utility", vars: ["driver name"] },
   { event: "DRIVER_REJECTED", to: "Driver", category: "Utility", vars: ["driver name", "reason"] },
   { event: "DUTY_REJECTED", to: "Office", category: "Utility", vars: ["message (driver, trip and reason)"] },
   { event: "SOS", to: "Office + emergency contact", category: "Utility", vars: ["message (driver, vehicle, map link)"] },
+  { event: "PAYMENT_SUBMITTED", to: "Office", category: "Utility", vars: ["message (amount, booking, UTR)"] },
 ];
 
 const indian = (phone: string) => (phone.length === 10 ? `91${phone}` : phone.replace(/^\+/, ""));

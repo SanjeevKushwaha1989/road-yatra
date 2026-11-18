@@ -111,7 +111,11 @@ export default async function Home() {
           bookings are held for {HOLD_MINUTES} minutes while you complete payment.
         </p>
       ) : (
-        <p>Bookings are paid online with UPI, cards or net banking. Your seats or cab are held for {HOLD_MINUTES} minutes while you complete payment.</p>
+        <p>
+          No, bookings are paid online by UPI.{" "}
+          {settings.advancePercent > 0 ? `You can pay the full fare, or ${settings.advancePercent}% to book and the rest online before your trip. ` : ""}
+          Your seats or cab are held for {HOLD_MINUTES} minutes while you pay, and the booking is confirmed once we see the payment.
+        </p>
       ),
     },
     {
@@ -194,7 +198,7 @@ export default async function Home() {
     },
     areaServed: cities.map((c) => ({ "@type": "City", name: c })),
     priceRange: "₹₹",
-    paymentAccepted: "Cash, UPI",
+    paymentAccepted: settings.allowCash ? "Cash, UPI" : "UPI",
     currenciesAccepted: "INR",
     makesOffer: ["Daily shared taxi", "One-way taxi", "Round-trip taxi", "Airport taxi", "Hill station and pilgrimage trips"].map((name) => ({
       "@type": "Offer",
@@ -227,7 +231,7 @@ export default async function Home() {
               Daily shared taxi to Delhi and Haridwar, one-way and round-trip cabs, and hill trips to Nainital, Mussoorie, Rishikesh and Auli. Service day and night.
             </p>
             <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-slate-700">
-              {["Verified drivers", "Clean cars", "Pay at boarding", lowestSeat ? `Seats from ${inr(lowestSeat)}` : "Fair fixed fares"].map((t) => (
+              {["Verified drivers", "Clean cars", settings.allowCash ? "Pay at boarding" : "Pay by UPI", lowestSeat ? `Seats from ${inr(lowestSeat)}` : "Fair fixed fares"].map((t) => (
                 <li key={t} className="flex items-center gap-1.5">
                   <CircleCheck className="h-4 w-4 text-emerald-600" aria-hidden /> {t}
                 </li>
@@ -260,7 +264,9 @@ export default async function Home() {
             </div>
             <div className="absolute -top-4 -right-3 flex items-center gap-2 rounded-2xl bg-white px-3.5 py-2.5 shadow-[var(--shadow-lift)] ring-1 ring-slate-200/70">
               <Wallet className="h-4 w-4 text-emerald-600" aria-hidden />
-              <span className="text-xs font-bold text-ink">Pay at boarding · Cash or UPI</span>
+              <span className="text-xs font-bold text-ink">
+                {settings.allowCash ? "Pay at boarding · Cash or UPI" : settings.advancePercent > 0 ? `Pay by UPI · book with ${settings.advancePercent}%` : "Pay by UPI"}
+              </span>
             </div>
           </div>
         </div>
@@ -474,7 +480,7 @@ export default async function Home() {
             {(
               [
                 ["search", "Search your trip", "Pick your cities and date. Choose a shared seat on a daily departure, or a full cab at your own time."],
-                ["card", "Choose & pay", `Select your seats and pickup point, or your car. Pay online by UPI or card${settings.allowCash ? ", or cash to the driver" : ""}.`],
+                ["card", "Choose & pay", `Select your seats and pickup point, or your car. Pay online by UPI${settings.allowCash ? ", or cash to the driver" : settings.advancePercent > 0 ? `: the full fare, or ${settings.advancePercent}% now and the rest later` : ""}.`],
                 ["qr", "Board & track", "Show the QR code or OTP to the driver. Track the vehicle live and share the trip with family."],
               ] as const
             ).map(([icon, title, text], i) => (

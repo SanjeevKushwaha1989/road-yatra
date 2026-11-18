@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Params) {
   if (!r) return { title: "Route not found" };
   return {
     title: `${r.fromCity} to ${r.toCity} taxi — shared seat & full cab`,
-    description: `${r.fromCity} to ${r.toCity} (${r.distanceKm} km, about ${fmtDuration(r.durationMins)}): book a shared taxi seat or a full cab with ${brand()}. Pick your seat, pay cash to the driver, live tracking.`,
+    description: `${r.fromCity} to ${r.toCity} (${r.distanceKm} km, about ${fmtDuration(r.durationMins)}): book a shared taxi seat or a full cab with ${brand()}. Pick your seat, pay by UPI, live tracking.`,
   };
 }
 

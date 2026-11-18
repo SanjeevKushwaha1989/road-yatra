@@ -27,20 +27,20 @@ type Props = {
   pickupStops: Stop[];
   dropStops: Stop[];
   allowCash: boolean;
-  allowOnline: boolean;
+  advancePercent: number;
   user: { name: string; phone: string } | null;
   /** Display-only details for the summary panel. */
   summary?: { departLabel: string; vehicleName: string };
 };
 
-export default function SeatBooking({ trip, pickupStops, dropStops, allowCash, allowOnline, user, summary, travelPolicy }: Props) {
+export default function SeatBooking({ trip, pickupStops, dropStops, allowCash, advancePercent, user, summary, travelPolicy }: Props) {
   const router = useRouter();
   const [selected, setSelected] = useState<number[]>([]);
   const [name, setName] = useState(user?.name ?? "");
   const [phone, setPhone] = useState(user?.phone ?? "");
   const [pickup, setPickup] = useState(pickupStops[0]?.id ?? "");
   const [drop, setDrop] = useState(dropStops[0]?.id ?? "");
-  const [payment, setPayment] = useState<Payment>(allowOnline ? "ONLINE" : "CASH");
+  const [payment, setPayment] = useState<Payment>("ONLINE");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [women, setWomen] = useState<number[]>([]);
@@ -232,7 +232,7 @@ export default function SeatBooking({ trip, pickupStops, dropStops, allowCash, a
               </div>
             </div>
           </div>
-          <PaymentChoice value={payment} onChange={setPayment} allowCash={allowCash} allowOnline={allowOnline} />
+          <PaymentChoice value={payment} onChange={setPayment} allowCash={allowCash} advancePercent={advancePercent} />
         </section>
       </div>
 
@@ -289,7 +289,7 @@ export default function SeatBooking({ trip, pickupStops, dropStops, allowCash, a
               {ctaLabel}
             </button>
             <p className="text-center text-xs text-slate-400">
-              {payment === "CASH" ? "Your seats are confirmed now. Pay the driver when you board." : "Seats are held for 10 minutes while you pay."}
+              {payment === "CASH" ? "Your seats are confirmed now. Pay the driver when you board." : "Seats are held for 15 minutes while you pay."}
             </p>
           </div>
         </div>

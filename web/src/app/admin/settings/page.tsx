@@ -1,5 +1,5 @@
 import { getSettings } from "@/lib/settings";
-import { isDemoPayments } from "@/lib/payment";
+import { paymentGateway } from "@/lib/payment-mode";
 import { otpAvailable } from "@/lib/otp";
 import Flash from "@/components/Flash";
 import { saveSettings } from "../actions";
@@ -60,7 +60,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           Let customers choose &quot;Pay at boarding — cash or UPI&quot; (booking is confirmed without online payment)
         </label>
         <p className="text-sm text-slate-500">
-          Online payments: {isDemoPayments() ? <b className="text-amber-700">not set up (add Razorpay keys)</b> : <b className="text-green-700">Razorpay connected</b>} · Mobile
+          Online payments:{" "}
+          {paymentGateway() === "RAZORPAY" ? (
+            <b className="text-green-700">Razorpay connected</b>
+          ) : paymentGateway() === "DEMO" ? (
+            <b className="text-amber-700">demo (no money is taken)</b>
+          ) : (
+            <b className="text-amber-700">UPI to the ID below, checked by the office in Admin → UPI payments (add Razorpay keys for automatic checks)</b>
+          )}{" "}
+          · Mobile
           OTP: {otpAvailable("PHONE") && process.env.OTP_DEV_MODE !== "true" ? <b className="text-green-700">connected</b> : <b className="text-amber-700">not set up</b>}
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -75,9 +83,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </label>
         </div>
         <label className="block max-w-xs text-sm font-medium">
-          Advance per seat (₹), paid online to hold a seat
-          <input name="advancePerSeat" type="number" min={0} step={10} defaultValue={s.advancePerSeat} className="input mt-1" />
-          <span className="text-xs font-normal text-slate-500">Needs Razorpay. The rest is paid in cash to the driver. 0 = off.</span>
+          Advance (% of the fare)
+          <input name="advancePercent" type="number" min={0} max={90} step={5} defaultValue={s.advancePercent} className="input mt-1" />
+          <span className="text-xs font-normal text-slate-500">Customers may pay this much to book and the rest online before the trip. 0 = full payment only.</span>
         </label>
       </section>
 
