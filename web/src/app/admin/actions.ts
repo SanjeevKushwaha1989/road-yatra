@@ -39,6 +39,14 @@ const num = (f: FormData, k: string) => Number(f.get(k) ?? 0);
 const bool = (f: FormData, k: string) => f.get(k) === "on";
 const date = (f: FormData, k: string) => (str(f, k) ? new Date(`${str(f, k)}T00:00:00+05:30`) : null);
 
+/** A typed image link: a picture on this site ("/images/...") or an https address; anything else is refused. */
+function imageLink(f: FormData, k: string, back: string) {
+  const v = str(f, k);
+  if (!v) return null;
+  if ((v.startsWith("/") && !v.startsWith("//")) || /^https:\/\/[^\s"'<>]+$/.test(v)) return v;
+  fail(back, "The image link must start with https:// or /images/.");
+}
+
 /** Runs a booking-engine call and turns its user-facing errors into a redirect with the message. */
 async function attempt<T>(back: string, fn: () => Promise<T>): Promise<T> {
   try {
@@ -63,7 +71,7 @@ export async function saveVehicle(formData: FormData) {
     aisleAfter: num(formData, "aisleAfter"),
     seatLayout: str(formData, "seatLayout").replace(/\s+/g, ""),
     amenities: str(formData, "amenities"),
-    imageUrl: str(formData, "imageUrl") || null,
+    imageUrl: imageLink(formData, "imageUrl", "/admin/vehicles"),
     allowSeatBooking: bool(formData, "allowSeatBooking"),
     allowRental: bool(formData, "allowRental"),
     ratePerKm: num(formData, "ratePerKm"),
@@ -143,7 +151,7 @@ async function driverPhoto(formData: FormData, back: string) {
   const file = formData.get("photo");
   if (file instanceof File && file.size > 0) return publicFileUrl(await attempt(back, () => saveImage(file, "public", "Driver photo")));
   if (bool(formData, "removePhoto")) return null;
-  return str(formData, "photoUrl") || null;
+  return imageLink(formData, "photoUrl", back);
 }
 
 /**

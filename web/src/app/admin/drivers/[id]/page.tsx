@@ -4,6 +4,7 @@ import { fmtDate, fmtDateTime, ymd } from "@/lib/format";
 import { privateFileUrl } from "@/lib/uploads";
 import Flash from "@/components/Flash";
 import { removeDriver, reviewDriverApplication, saveDriver } from "../../actions";
+import ConfirmButton from "../../ConfirmButton";
 
 const STATUS: Record<string, string> = {
   APPROVED: "bg-green-100 text-green-700",
@@ -155,7 +156,9 @@ export default async function DriverForm({ params, searchParams }: { params: Pro
             <b className="text-red-700">Remove driver.</b> A driver with past trips is switched off and hidden (records are kept); upcoming duties go back to
             “No driver”. A driver with no trips is deleted.
           </p>
-          <button className="rounded-lg border border-red-600 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Remove driver</button>
+          <ConfirmButton message="Remove this driver? Their upcoming duties go back to No driver." className="rounded-lg border border-red-600 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">
+            Remove driver
+          </ConfirmButton>
         </form>
       )}
     </div>

@@ -11,7 +11,13 @@ import VehicleImage from "@/components/VehicleImage";
 import Amenities from "@/components/Amenities";
 import SeatBooking from "./SeatBooking";
 
-export const metadata = { title: "Select seats" };
+/** "Khatima to Delhi taxi, Sat 21 Nov, 5:00 am": shows in the tab and in link previews. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const trip = await getTripDetail((await params).id);
+  if (!trip) return { title: "Select seats" };
+  const title = `${trip.fromCity} to ${trip.toCity} shared taxi, ${fmtDate(trip.departAt)} ${fmtTime(trip.departAt)}`;
+  return { title, description: `Pick your seat on the ${trip.fromCity} → ${trip.toCity} shared taxi departing ${fmtDate(trip.departAt)} at ${fmtTime(trip.departAt)}. Fare from ₹${trip.fare} per seat.` };
+}
 
 export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

@@ -3,6 +3,9 @@ import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth";
 import { handle, HttpError } from "@/lib/http";
 import { sessionResponse } from "@/lib/session";
+import { assertUnderLimit, clientIp, recordHit } from "@/lib/rate-limit";
+
+const WINDOW = 15 * 60_000;
 
 const schema = z.object({
   login: z.string().trim().min(1, "Enter your email or mobile number"),
@@ -20,8 +23,15 @@ function asPhone(login: string) {
 export const POST = handle(async (req: Request) => {
   const { login, password } = schema.parse(await req.json());
   const phone = login.includes("@") ? login : asPhone(login);
+  // Wrong passwords are counted per account and per network, so passwords can't be guessed at speed.
+  const keys = [`login:${phone.toLowerCase()}`, `login-ip:${clientIp(req)}`];
+  await assertUnderLimit(keys[0], 8, WINDOW, "Too many wrong attempts. Please wait 15 minutes, or log in with an OTP.");
+  await assertUnderLimit(keys[1], 30, WINDOW, "Too many login attempts from this network. Please wait 15 minutes.");
   const user = await db.user.findFirst({ where: { OR: [{ email: login.toLowerCase() }, { phone }] } });
   if (user && !user.passwordHash) throw new HttpError(400, "This account has no password. Please log in with an OTP.");
-  if (!user || !(await verifyPassword(password, user.passwordHash!))) throw new HttpError(401, "Incorrect email/mobile or password.");
+  if (!user || !(await verifyPassword(password, user.passwordHash!))) {
+    await recordHit(...keys);
+    throw new HttpError(401, "Incorrect email/mobile or password.");
+  }
   return sessionResponse(user);
 });

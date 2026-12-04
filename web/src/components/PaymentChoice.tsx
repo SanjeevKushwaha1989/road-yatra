@@ -39,7 +39,7 @@ export default function PaymentChoice({ value, onChange, allowCash, advancePerce
           return (
             <label
               key={id}
-              className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3.5 text-sm transition ${
+              className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3.5 text-sm transition focus-within:ring-2 focus-within:ring-brand/50 ${
                 active ? "border-brand bg-brand-light/60" : "border-slate-200 hover:border-slate-300"
               }`}
             >

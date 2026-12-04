@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { fmtDuration, inr } from "@/lib/format";
 import Flash from "@/components/Flash";
 import { addRoute, deleteRoute } from "../actions";
+import ConfirmButton from "../ConfirmButton";
 
 export default async function RoutesPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -75,7 +76,9 @@ export default async function RoutesPage({ searchParams }: { searchParams: Promi
                   {r._count.trips === 0 && (
                     <form action={deleteRoute}>
                       <input type="hidden" name="id" value={r.id} />
-                      <button className="text-sm font-semibold text-red-600">Delete</button>
+                      <ConfirmButton message={`Delete the route ${r.fromCity} → ${r.toCity}?`} className="text-sm font-semibold text-red-600">
+                        Delete
+                      </ConfirmButton>
                     </form>
                   )}
                 </td>

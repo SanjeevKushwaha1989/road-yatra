@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeftRight, LocateFixed, Search } from "lucide-react";
 import FeatureIcon, { type FeatureIconName } from "./FeatureIcon";
 import { cityState } from "@/lib/media";
@@ -10,6 +10,10 @@ import { currentPosition, nearest } from "@/lib/geo-client";
 const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const tomorrowIST = () => new Date(Date.now() + 24 * 3600_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const tomorrowAt9 = () => `${tomorrowIST()}T09:00`;
+/** IST "YYYY-MM-DDTHH:mm", as datetime-local inputs hold it (`ms` from now). */
+const istLocal = (ms = 0) => new Date(Date.now() + ms).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16).replace(" ", "T");
+const istTime = (v: string) => new Date(`${v}:00+05:30`).getTime();
+const MIN_LEAD_MS = 3600_000; // full cabs are booked at least an hour ahead (the hire page checks the same)
 
 const HIRE_TYPES: { id: string; label: string; icon: FeatureIconName }[] = [
   { id: "ONE_WAY", label: "One Way", icon: "road" },
@@ -104,12 +108,22 @@ export default function SearchBox({
   const [hireType, setHireType] = useState(initial.hireType ?? "ONE_WAY");
   const [start, setStart] = useState(initial.start ?? tomorrowAt9());
   const [ret, setRet] = useState(initial.ret ?? "");
+  const [error, setError] = useState("");
+  // Set after mounting so the server and browser render the same HTML.
+  const [minStart, setMinStart] = useState<string>();
+  useEffect(() => setMinStart(istLocal(MIN_LEAD_MS)), []);
 
   const needsDrop = hireType === "ONE_WAY" || hireType === "ROUND_TRIP";
   const hero = variant === "hero";
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
+    if ((tab === "seats" || needsDrop) && from === to) return setError("From and To are the same city. Please choose a different destination.");
+    if (tab === "hire") {
+      if (!start || istTime(start) < Date.now() + MIN_LEAD_MS) return setError("Pickup time must be at least 1 hour from now.");
+      if (hireType === "ROUND_TRIP" && ret && istTime(ret) <= istTime(start)) return setError("Return time must be after the pickup time.");
+    }
     if (tab === "seats") {
       router.push(`/search?${new URLSearchParams({ from, to, date })}`);
     } else {
@@ -196,7 +210,7 @@ export default function SearchBox({
               return (
                 <label
                   key={t.id}
-                  className={`flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ring-1 transition ${
+                  className={`flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ring-1 transition focus-within:ring-2 focus-within:ring-brand/60 ${
                     active ? "bg-brand-light text-brand ring-brand" : "bg-white text-slate-600 ring-slate-200 hover:ring-slate-300"
                   }`}
                 >
@@ -244,7 +258,21 @@ export default function SearchBox({
               {dateField(
                 "Pickup date & time",
                 dateTimeParts(start),
-                <input type="datetime-local" aria-label="Pickup date and time" required value={start} onChange={(e) => setStart(e.target.value)} onClick={openPicker} className={overlayInput} />,
+                <input
+                  type="datetime-local"
+                  aria-label="Pickup date and time"
+                  required
+                  min={minStart}
+                  value={start}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setStart(v);
+                    // A return before the new pickup is no longer valid.
+                    if (ret && v && istTime(ret) <= istTime(v)) setRet("");
+                  }}
+                  onClick={openPicker}
+                  className={overlayInput}
+                />,
               )}
               {hireType === "ROUND_TRIP" &&
                 dateField(
@@ -261,6 +289,12 @@ export default function SearchBox({
             </button>
           )}
         </div>
+
+        {error && (
+          <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">
+            {error}
+          </p>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
           {tab === "seats" && (

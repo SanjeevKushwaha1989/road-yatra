@@ -691,16 +691,25 @@ export async function payLink(bookingId: string) {
 /** Read-only token for one booking: opens its tracking page and invoice without logging in. */
 const viewToken = (bookingId: string) => signToken({ sub: bookingId, typ: "view" }, "30d");
 
+/**
+ * Token for tracking links only. Passengers forward these to family, so they open the live map (and location
+ * sharing) but not the invoice or booking details, which "view" tokens open.
+ */
+const trackToken = (bookingId: string) => signToken({ sub: bookingId, typ: "track" }, "30d");
+
+/** Tokens a tracking request accepts ("view" for links sent before tracking had its own token). */
+export const TRACK_TOKEN_TYPES = ["track", "view"];
+
 /** Public link the passenger can open (or share with family) to follow the vehicle live. */
 export async function trackLink(bookingId: string) {
-  return `${appUrl()}/track/${bookingId}?t=${encodeURIComponent(await viewToken(bookingId))}`;
+  return `${appUrl()}/track/${bookingId}?t=${encodeURIComponent(await trackToken(bookingId))}`;
 }
 
 /** Links added to booking API responses (for the mobile app, which has no web login). */
 export async function bookingLinks(b: { id: string; code: string; invoiceNo: string | null }, s: { trackable: boolean }) {
   const t = encodeURIComponent(await viewToken(b.id));
   return {
-    trackUrl: s.trackable ? `${appUrl()}/track/${b.id}?t=${t}` : null,
+    trackUrl: s.trackable ? await trackLink(b.id) : null,
     invoiceUrl: b.invoiceNo ? `${appUrl()}/invoice/${b.code}?t=${t}` : null,
   };
 }

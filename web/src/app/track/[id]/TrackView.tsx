@@ -31,6 +31,7 @@ const REFRESH_MS = 15_000;
 export default function TrackView({ bookingId, token, supportPhone }: { bookingId: string; token: string; supportPhone: string }) {
   const [data, setData] = useState<Track | null>(null);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -156,10 +157,14 @@ export default function TrackView({ bookingId, token, supportPhone }: { bookingI
           onClick={() => {
             const url = window.location.href;
             if (navigator.share) navigator.share({ title: "Track my trip", url }).catch(() => {});
-            else navigator.clipboard.writeText(url).then(() => alert("Link copied. Share it with family."));
+            else
+              navigator.clipboard.writeText(url).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2500);
+              });
           }}
         >
-          <Share2 className="h-4 w-4" aria-hidden /> Share live trip
+          <Share2 className="h-4 w-4" aria-hidden /> {copied ? "Link copied, share it with family" : "Share live trip"}
         </button>
         <a href={`tel:${supportPhone}`} className="btn-ghost py-3">
           <Headset className="h-4 w-4" aria-hidden /> Support

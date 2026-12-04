@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { fmtDate, fmtTime, inr } from "@/lib/format";
 import Flash from "@/components/Flash";
 import { assignTripDriver, cancelTrip, scheduleTrips } from "../actions";
+import ConfirmButton from "../ConfirmButton";
 
 export default async function TripsPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; skipped?: string; routeId?: string; vehicleId?: string }> }) {
   const { error, created, skipped, routeId, vehicleId } = await searchParams; // routeId/vehicleId: from Fleet on routes
@@ -154,9 +155,13 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
                   <Link href={`/admin/trips/${t.id}`} className="mr-3 text-sm font-semibold text-brand">Passengers</Link>
                   <form action={cancelTrip} className="inline">
                     <input type="hidden" name="id" value={t.id} />
-                    <button className="text-sm font-semibold text-red-600" title="Cancels the trip and all its bookings (marks paid ones for refund)">
+                    <ConfirmButton
+                      message={`Cancel this trip and all ${t._count.seats} booked/blocked seat(s) on it? Passengers are told and paid ones are marked for refund.`}
+                      className="text-sm font-semibold text-red-600"
+                      title="Cancels the trip and all its bookings (marks paid ones for refund)"
+                    >
                       Cancel
-                    </button>
+                    </ConfirmButton>
                   </form>
                 </td>
               </tr>

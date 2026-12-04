@@ -83,6 +83,19 @@ export default function RentalForm({ request, vehicle, user, allowCash, advanceP
           <textarea className="input" rows={2} placeholder="e.g. Anand Vihar ISBT, or full address" value={form.dropAddress} onChange={set("dropAddress")} />
         </div>
       )}
+      {/* No drop city for these: the driver still needs to know which airport, or where you want to go. */}
+      {request.rentalType === "AIRPORT" && (
+        <div>
+          <label className="label">Airport (or drop address if you are coming from the airport)</label>
+          <input className="input" required minLength={3} placeholder="e.g. Pantnagar Airport, or Delhi IGI Terminal 3" value={form.dropAddress} onChange={set("dropAddress")} />
+        </div>
+      )}
+      {request.rentalType === "LOCAL" && (
+        <div>
+          <label className="label">Places you want to visit (optional)</label>
+          <textarea className="input" rows={2} placeholder="e.g. Nanakmatta Gurudwara, market, back home" value={form.dropAddress} onChange={set("dropAddress")} />
+        </div>
+      )}
       <div className="border-t border-slate-100 pt-5">
         <PaymentChoice value={payment} onChange={setPayment} allowCash={allowCash} advancePercent={advancePercent} />
       </div>

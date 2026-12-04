@@ -8,6 +8,7 @@ import { bookingTitle, PAYMENT_LABEL, STATUS_STYLE } from "@/components/BookingS
 import Flash from "@/components/Flash";
 import { updateBooking } from "../actions";
 import OpButton from "../OpButton";
+import ConfirmButton from "../ConfirmButton";
 
 const STATUSES = ["ALL", "CONFIRMED", "PENDING", "COMPLETED", "CANCELLED", "EXPIRED"];
 
@@ -19,10 +20,11 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
   if (status !== "ALL") where.status = status;
   if (kind !== "ALL") where.kind = kind;
   if (q) {
-    // Postgres "contains" is case-sensitive; try the common spellings of a name.
-    const title = q.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-    const names = [...new Set([q, q.toLowerCase(), q.toUpperCase(), title])].map((n) => ({ passengerName: { contains: n } }));
-    where.OR = [{ code: { contains: q.toUpperCase() } }, ...names, { passengerPhone: { contains: q } }];
+    // Postgres "contains" is case-sensitive unless told otherwise. Local SQLite already ignores case and has no "mode"
+    // (its generated types don't know it either, hence the cast).
+    const anyCase = (process.env.DATABASE_URL ?? "").startsWith("postgres") ? { mode: "insensitive" } : {};
+    const name = { contains: q, ...anyCase } as Prisma.StringFilter;
+    where.OR = [{ code: { contains: q.toUpperCase() } }, { passengerName: name }, { user: { name } }, { passengerPhone: { contains: q } }];
   }
   const [rows, drivers, settings] = await Promise.all([
     db.booking.findMany({ where, include: { ...bookingInclude, user: true }, orderBy: { createdAt: "desc" }, take: 200 }),
@@ -192,7 +194,9 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
                           <input name="refundAmount" type="number" min={0} max={b.totalAmount} defaultValue={suggestedRefund} className="input w-24 py-1" />
                         </label>
                       )}
-                      <button className="btn-ghost py-1 text-red-600">Cancel booking</button>
+                      <ConfirmButton message={`Cancel booking ${b.code}? The customer is told on WhatsApp.`} className="btn-ghost py-1 text-red-600">
+                        Cancel booking
+                      </ConfirmButton>
                     </form>
                   )}
                 </div>

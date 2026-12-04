@@ -17,7 +17,7 @@ export default async function PrivacyPage() {
         "Your name, mobile number and (if you give it) email, to create your account and send booking messages.",
         "Booking details: journey, seats, pickup and drop points, passenger name and phone, amounts paid and refunds.",
         "Drivers: licence details and photos, Aadhaar photo (last 4 digits stored as text), profile photo, address and emergency contact, sent with the driver application.",
-        "Drivers' location, only between “Start trip” and “End trip”, including while the driver app is in the background, so passengers and the office can track the vehicle.",
+        "Drivers' location, only from “On my way to pickup” (up to 90 minutes before a trip) or “Start trip” until “End trip”, including while the driver app is in the background, so passengers and the office can track the vehicle.",
       ],
     ],
     [

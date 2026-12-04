@@ -2,13 +2,14 @@ import { db } from "@/lib/db";
 import { getRequestUser, verifyToken } from "@/lib/auth";
 import { handle, HttpError, ok } from "@/lib/http";
 import { getTrackingInfo } from "@/lib/tracking";
+import { TRACK_TOKEN_TYPES } from "@/lib/booking";
 
-// GET /api/track/:bookingId?t=<view token> -> live status, vehicle position and ETA
+// GET /api/track/:bookingId?t=<track token> -> live status, vehicle position and ETA
 export const GET = handle(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params;
   const t = new URL(req.url).searchParams.get("t");
   const p = t ? await verifyToken<{ sub?: string; typ?: string }>(t) : null;
-  let allowed = p?.typ === "view" && p.sub === id;
+  let allowed = !!p?.typ && TRACK_TOKEN_TYPES.includes(p.typ) && p.sub === id;
   if (!allowed) {
     const user = await getRequestUser(req);
     const b = await db.booking.findUnique({ where: { id }, select: { userId: true } });

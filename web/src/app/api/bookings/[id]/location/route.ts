@@ -3,17 +3,17 @@ import { db } from "@/lib/db";
 import { getRequestUser, verifyToken } from "@/lib/auth";
 import { handle, HttpError, ok } from "@/lib/http";
 import { canSeeBooking } from "@/lib/my-bookings";
-import { bookingInclude, canShareLocation, SHARE_LOCATION_HOURS } from "@/lib/booking";
+import { bookingInclude, canShareLocation, SHARE_LOCATION_HOURS, TRACK_TOKEN_TYPES } from "@/lib/booking";
 
 const schema = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 
-/** The passenger's own booking: logged in (app / website), or the booking's view link (?t=, from WhatsApp). */
+/** The passenger's own booking: logged in (app / website), or the booking's tracking link (?t=, from WhatsApp). */
 async function ownBooking(req: Request, id: string) {
   const booking = await db.booking.findUnique({ where: { id }, include: bookingInclude });
   if (!booking) throw new HttpError(404, "Booking not found.");
   const t = new URL(req.url).searchParams.get("t");
   const p = t ? await verifyToken<{ sub?: string; typ?: string }>(t) : null;
-  if (p?.typ === "view" && p.sub === id) return booking;
+  if (p?.typ && TRACK_TOKEN_TYPES.includes(p.typ) && p.sub === id) return booking;
   const user = await getRequestUser(req);
   if (!user) throw new HttpError(401, "Please log in.");
   if (booking.userId !== user.id || !(await canSeeBooking(user, booking))) throw new HttpError(404, "Booking not found.");

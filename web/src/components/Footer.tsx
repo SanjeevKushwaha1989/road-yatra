@@ -35,6 +35,8 @@ export default async function Footer() {
     ["/privacy", "Privacy policy"],
     ["/delete-account", "Delete account"],
     ["/terms", "Terms & cancellation"],
+    ["/refund-policy", "Refund policy"],
+    ["/contact", "Contact us"],
   ];
 
   return (

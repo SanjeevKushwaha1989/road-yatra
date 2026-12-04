@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { CircleCheck, LogIn, UserPlus } from "lucide-react";
 import { HERO_IMAGE } from "@/lib/media";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+const RESEND_SECONDS = 30;
 import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/client";
 
@@ -24,6 +26,13 @@ export default function AuthForm({ mode, otpEnabled, emailOtpEnabled }: { mode: 
   const [devOtp, setDevOtp] = useState<string | undefined>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Seconds until "Resend OTP" is offered again.
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
   const done = () => (window.location.href = safeNext); // full reload so the header picks up the session
 
@@ -39,14 +48,52 @@ export default function AuthForm({ mode, otpEnabled, emailOtpEnabled }: { mode: 
     }
   }
 
+  const registerBody = () => ({ name: form.name, email: form.email, phone: form.phone, password: form.password, channel });
+
+  async function sendLoginOtp() {
+    const r = await apiFetch<{ isNewUser: boolean; devOtp?: string }>("/api/auth/otp/request", { body: { phone: form.phone } });
+    setIsNewUser(r.isNewUser);
+    setDevOtp(r.devOtp);
+    setOtpStep("code");
+    setWait(RESEND_SECONDS);
+  }
+
+  async function sendRegisterOtp() {
+    const r = await apiFetch<{ sentTo: string; devOtp?: string }>("/api/auth/register/otp", { body: registerBody() });
+    setSentTo(r.sentTo);
+    setDevOtp(r.devOtp);
+    setForm((f) => ({ ...f, otp: "" }));
+    setOtpStep("code");
+    setWait(RESEND_SECONDS);
+  }
+
+  /** Back to the number (or details) step, without the old code or error. */
+  function changeTarget() {
+    setOtpStep("phone");
+    setError("");
+    setForm((f) => ({ ...f, otp: "" }));
+  }
+
+  const resendRow = (
+    <p className="text-sm text-slate-500">
+      Didn&apos;t get it?{" "}
+      {wait > 0 ? (
+        <>
+          Resend in <b className="tabular-nums">{wait}s</b>
+        </>
+      ) : (
+        <button type="button" disabled={busy} className="font-semibold text-brand" onClick={() => run(method === "otp" ? sendLoginOtp : sendRegisterOtp)}>
+          Resend OTP
+        </button>
+      )}
+    </p>
+  );
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
       if (method === "otp" && otpStep === "phone") {
-        const r = await apiFetch<{ isNewUser: boolean; devOtp?: string }>("/api/auth/otp/request", { body: { phone: form.phone } });
-        setIsNewUser(r.isNewUser);
-        setDevOtp(r.devOtp);
-        setOtpStep("code");
+        await sendLoginOtp();
       } else if (method === "otp") {
         const r = await apiFetch<{ needsName?: boolean }>("/api/auth/otp/verify", {
           body: { phone: form.phone, otp: form.otp, name: form.name || undefined },
@@ -57,19 +104,14 @@ export default function AuthForm({ mode, otpEnabled, emailOtpEnabled }: { mode: 
         await apiFetch("/api/auth/login", { body: { login: form.login, password: form.password } });
         done();
       } else {
-        const body = { name: form.name, email: form.email, phone: form.phone, password: form.password, channel };
         // No SMS/email OTP set up yet: the account is created straight away.
         if (channels.length === 0) {
-          await apiFetch("/api/auth/register", { body });
+          await apiFetch("/api/auth/register", { body: registerBody() });
           done();
         } else if (otpStep === "phone") {
-          const r = await apiFetch<{ sentTo: string; devOtp?: string }>("/api/auth/register/otp", { body });
-          setSentTo(r.sentTo);
-          setDevOtp(r.devOtp);
-          setForm({ ...form, otp: "" });
-          setOtpStep("code");
+          await sendRegisterOtp();
         } else {
-          await apiFetch("/api/auth/register", { body: { ...body, otp: form.otp } });
+          await apiFetch("/api/auth/register", { body: { ...registerBody(), otp: form.otp } });
           done();
         }
       }
@@ -134,10 +176,11 @@ export default function AuthForm({ mode, otpEnabled, emailOtpEnabled }: { mode: 
             <>
               <p className="text-sm text-slate-500">
                 OTP sent to <b>{form.phone}</b>.{" "}
-                <button type="button" className="font-semibold text-brand" onClick={() => setOtpStep("phone")}>
+                <button type="button" className="font-semibold text-brand" onClick={changeTarget}>
                   Change
                 </button>
               </p>
+              {resendRow}
               {devOtp && <p className="rounded-xl bg-amber-50 p-2 text-xs text-amber-800">Test mode (WhatsApp not set up yet): your OTP is {devOtp}</p>}
               <div>
                 <label className="label">6-digit OTP</label>
@@ -156,10 +199,11 @@ export default function AuthForm({ mode, otpEnabled, emailOtpEnabled }: { mode: 
             <>
               <p className="text-sm text-slate-500">
                 OTP sent to <b>{channel === "PHONE" ? `+91 ${sentTo}` : sentTo}</b>.{" "}
-                <button type="button" className="font-semibold text-brand" onClick={() => setOtpStep("phone")}>
+                <button type="button" className="font-semibold text-brand" onClick={changeTarget}>
                   Change
                 </button>
               </p>
+              {resendRow}
               {devOtp && (
                 <p className="rounded-xl bg-amber-50 p-2 text-xs text-amber-800">
                   Test mode ({channel === "EMAIL" ? "email" : "WhatsApp"} not set up yet): your OTP is {devOtp}

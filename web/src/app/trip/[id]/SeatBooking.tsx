@@ -58,6 +58,25 @@ export default function SeatBooking({ trip, pickupStops, dropStops, allowCash, a
     setSelected((s) => (s.some((n) => taken.has(n)) ? s.filter((n) => !taken.has(n)) : s));
   }, [takenKey]);
 
+  // Seats and stops picked before "Login to continue" come back after logging in.
+  const draftKey = `ry_seat_draft_${trip.id}`;
+  useEffect(() => {
+    try {
+      const d = JSON.parse(sessionStorage.getItem(draftKey) ?? "null") as { selected?: number[]; women?: number[]; pickup?: string; drop?: string } | null;
+      if (!d) return;
+      sessionStorage.removeItem(draftKey);
+      const taken = new Set(trip.takenSeats);
+      setSelected((d.selected ?? []).filter((n) => n >= 1 && n <= trip.vehicle.seats && !taken.has(n)));
+      setWomen(d.women ?? []);
+      if (pickupStops.some((s) => s.id === d.pickup)) setPickup(d.pickup!);
+      if (dropStops.some((s) => s.id === d.drop)) setDrop(d.drop!);
+    } catch {
+      // Storage blocked (private mode): the customer picks again.
+    }
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function toggle(seat: number) {
     setSelected((s) => (s.includes(seat) ? s.filter((x) => x !== seat) : s.length >= 10 ? s : [...s, seat].sort((a, b) => a - b)));
     // A women-only seat is always booked for a woman.
@@ -66,7 +85,14 @@ export default function SeatBooking({ trip, pickupStops, dropStops, allowCash, a
 
   async function book(e: React.FormEvent) {
     e.preventDefault();
-    if (!user) return router.push(`/login?next=/trip/${trip.id}`);
+    if (!user) {
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify({ selected, women, pickup, drop }));
+      } catch {
+        // Storage blocked: nothing to restore later.
+      }
+      return router.push(`/login?next=/trip/${trip.id}`);
+    }
     setBusy(true);
     setError("");
     try {
@@ -107,7 +133,7 @@ export default function SeatBooking({ trip, pickupStops, dropStops, allowCash, a
             return (
               <label
                 key={s.id}
-                className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition ${active ? "border-brand bg-brand-light/50" : "border-slate-200 hover:border-slate-300"}`}
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition focus-within:ring-2 focus-within:ring-brand/50 ${active ? "border-brand bg-brand-light/50" : "border-slate-200 hover:border-slate-300"}`}
               >
                 <input type="radio" name={name} value={s.id} checked={active} onChange={() => onChange(s.id)} className="sr-only" />
                 <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${active ? "border-brand" : "border-slate-300"}`} aria-hidden>
